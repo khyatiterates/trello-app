@@ -6,7 +6,7 @@ const jwt = require("jsonwebtoken");
 // users - id, username, password
 // orgs - id, title,description, admin, members
 // boards - id, title, orgId
-// issues - id, title, boardId, state (nextup, in_progress, done, archived)
+// issues - id, title, boardId, state (next-up, in-progress, done, archived)
 
 let USER_ID = 1;
 let ORAGNIZATIONS_ID = 1;
@@ -23,6 +23,7 @@ app.use(express.json());
 
 // S2 : BACKEND - A) DESIGN ALL THE ROUTES
 //                B) IMPLEMENT YOUR ROUTES
+//                C) WRITE THE MIDDLEWARE
 
 // CREATE ENDPOINTS- 
 app.post("/signup", (req, res) => {
@@ -120,12 +121,83 @@ app.post("/add-member-to-org", authMiddleware, (req, res) => {
     })
 })
 
-app.post("/board", (req, res) => {
-    
+app.post("/board", authMiddleware, (req, res) => {
+    const userId = req.userId;
+    const orgId = req.body.orgId;
+
+    const organization = ORGANIZATIONS.find(o => o.id === orgId)
+    if (!organization) {
+        res.status(411).json({
+            message: "Given organization doesnot exist."
+        })
+        return;
+    }
+
+    const hasRights = organization.members.find(u => u === userId) || organization.admin === userId
+    if (!hasRights) {
+        res.status(411).json({
+            message: "User doesnot has right to edit the organization"
+        })
+        return;
+    }
+
+    BOARDS.push({
+        id: `board-${BOARDS_ID++}`,
+        title: req.body.title,
+        orgId: orgId
+    })
+
+    res.json({
+        message: "Board added succesfully",
+        id: `board-${BOARDS_ID - 1}`
+    })
 })
 
-app.post("/issue", (req, res) => {
+app.post("/issue", authMiddleware, (req, res) => {
+    const userId = req.userId;
+    const boardId = req.body.boardId;
+    
+    const board = BOARDS.find(b => b.id === boardId);
+    if(!board){
+        res.status(411).json({
+            message: "Given board doesnot exist."
+        })
+        return;
+    }
 
+    const organization = ORGANIZATIONS.find(o => o.id=== board.orgId)
+    if(!organization){
+        res.status(411).json({
+            message: "Given board exists in an organization which doesnot exist."
+        })
+        return;
+    }
+
+    const hasRights = organization.members.find(u => u===userId) || organization.admin === userId;
+    if (!hasRights) {
+        res.status(411).json({
+            message: "User doesnot has right to edit the board"
+        })
+        return;
+    }
+
+    if(req.body.state !== "next-up" && req.body.state !== "in-progress" && req.body.state !== "done" && req.body.state !== "archived"){
+        res.status(411).json({
+            message: "Issue status invalid"
+        })
+        return;
+    }
+
+    ISSUES.push({
+        id: `issue-${ISSUES_ID++}`,
+        title : req.body.title,
+        boardId, 
+        state : req.body.state
+    })
+    res.json({
+        message: "ISSUE added succesfully",
+        id: `issue-${ISSUES_ID - 1}`
+    })
 })
 
 // READ ENDPOINT- (query params)
@@ -135,7 +207,7 @@ app.get("/organization", authMiddleware, (req, res) => {
     const orgID = req.query.orgId;
 
     const organization = ORGANIZATIONS.find(o => o.id === orgID);
-    if (!organization || organization.admin !== userID) {
+    if (!organization || organization.admin !== userID ) {
         res.status(411).json({
             message: "Either organization doesnot exist or you are not the admin."
         })
@@ -154,21 +226,151 @@ app.get("/organization", authMiddleware, (req, res) => {
     })
 })
 
-app.get("/board", (req, res) => {
+app.get("/board", authMiddleware, (req, res) => {
+    const userID = req.userId;
+    const boardID = req.query.boardId;
 
+    const board = BOARDS.find(b => b.id === boardID)
+    if (!board) {
+        res.status(411).json({
+            message: "Given board doesnot exist."
+        })
+        return;
+    }
+
+    const organization = ORGANIZATIONS.find(o => o.id=== board.orgId)
+    if(!organization){
+        res.status(411).json({
+            message: "Given board exists in an organization which doesnot exist."
+        })
+        return;
+    }
+
+    const hasRights = organization.members.find(u => u===userID) || organization.admin === userID;
+    if (!hasRights) {
+        res.status(411).json({
+            message: "User doesnot has right to view the board"
+        })
+        return;
+    }
+
+    res.json({
+        ...board,
+    })
 })
 
-app.get("/issue", (req, res) => {
+app.get("/issue", authMiddleware, (req, res) => {
+    const userID = req.userId;
+    const issueID = req.query.issueId;
 
+    const issue = ISSUES.find(i => i.id === issueID)
+    if (!issue) {
+        res.status(411).json({
+            message: "Given issue doesnot exist."
+        })
+        return;
+    }
+
+    const board = BOARDS.find(b => b.id=== issue.boardId)
+    if(!board){
+        res.status(411).json({
+            message: "Given issue exists in a board which doesnot exist."
+        })
+        return;
+    }
+
+    const organization = ORGANIZATIONS.find(o => o.id=== board.orgId)
+    if(!organization){
+        res.status(411).json({
+            message: "Given board exists in an organization which doesnot exist."
+        })
+        return;
+    }
+
+    const hasRights = organization.members.find(u => u===userID) || organization.admin === userID;
+    if (!hasRights) {
+        res.status(411).json({
+            message: "User doesnot has right to view the issue"
+        })
+        return;
+    }
+
+    res.json({
+        ...issue,
+    })
 })
 
-app.get("/members", (req, res) => {
+app.get("/members", authMiddleware, (req, res) => {
+    const userID = req.userId;
+    const orgID = req.query.orgId;
 
+    const organization = ORGANIZATIONS.find(o => o.id === orgID);
+    if (!organization || (organization.admin !== userID && !organization.members.find(u => u===userID))) {
+        res.status(411).json({
+            message: "Either organization doesnot exist or you are not the admin/the member of the organization."
+        })
+        return;
+    }
+
+    res.json({
+        members: organization.members.map(memberId => {
+            const user = USERS.find(u => u.id === memberId)
+            return {
+                id: user.id,
+                username: user.username
+            }
+        })
+    })
 })
 
 // UPDATE ENDPOINTS - 
-app.put("/issues", (req, res) => {
+app.put("/issues", authMiddleware, (req, res) => {
+    const userID = req.userId;
+    const issueID = req.body.issueId;
 
+    const issue = ISSUES.find(i => i.id === issueID)
+    if (!issue) {
+        res.status(411).json({
+            message: "Given issue doesnot exist."
+        })
+        return;
+    }
+
+    const board = BOARDS.find(b => b.id=== issue.boardId)
+    if(!board){
+        res.status(411).json({
+            message: "Given issue exists in a board which doesnot exist."
+        })
+        return;
+    }
+
+    const organization = ORGANIZATIONS.find(o => o.id=== board.orgId)
+    if(!organization){
+        res.status(411).json({
+            message: "Given board exists in an organization which doesnot exist."
+        })
+        return;
+    }
+
+    const hasRights = organization.members.find(u => u===userID) || organization.admin === userID;
+    if (!hasRights) {
+        res.status(411).json({
+            message: "User doesnot has right to update the issue"
+        })
+        return;
+    }
+
+    if(req.body.state !== "next-up" && req.body.state !== "in-progress" && req.body.state !== "done" && req.body.state !== "archived"){
+        res.status(411).json({
+            message: "Issue status invalid"
+        })
+        return;
+    }
+
+    issue.state = req.body.state;
+    res.json({
+        message: "Issue state has been updated"
+    })
 })
 
 // DELETE ENDPOINTS -
