@@ -4,12 +4,16 @@ function authMiddleware(req, res, next){
     const token = req.headers.token;
 
     try {
-        const decoded = jwt.verify(token, "khyatiTrelloPassword123");
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
         const userId = decoded.userId;
-        if(userId){
-            req.userId = userId;
-            next();
+        if(!userId){
+            res.status(403).json({
+                message: "Invalid token payload"
+            });
+            return ;
         }
+        req.userId = userId;
+        next();
     }  catch(err){
         res.status(403).json({
             message: "Token is incorrect"
@@ -19,5 +23,5 @@ function authMiddleware(req, res, next){
 }
 
 module.exports = {
-    authMiddleware: authMiddleware
+    authMiddleware
 }
