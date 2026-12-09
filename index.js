@@ -1,6 +1,7 @@
 require("dotenv").config();
 
 const express = require("express");
+const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose")
 const { authMiddleware } = require("./middleware")
@@ -24,9 +25,11 @@ app.post("/signup", async (req, res) => {
         return;
     }
 
+    const hashedPassword = await bcrypt.hash(password, 10);
+
     const newUser = await userModel.create({
         username,
-        password
+        hashedPassword
     })
 
     res.json({
@@ -39,11 +42,19 @@ app.post("/signin", async (req, res) => {
     const username = req.body.username;
     const password = req.body.password;
     const userExists = await userModel.findOne({
-        username,
-        password
+        username
     })
 
     if (!userExists) {
+        res.status(403).json({
+            message: "Incorrect credentials used."
+        })
+        return;
+    }
+
+    const validatePassword = await bcrypt.compare(password, userExists.password);
+
+    if(!validatePassword){
         res.status(403).json({
             message: "Incorrect credentials used."
         })
@@ -462,7 +473,8 @@ app.delete("/members", authMiddleware, async (req, res) => {
 
 })
 
-mongoose.connect(process.env.MONGO_URI)
+mongoose
+    .connect(process.env.MONGO_URI)
     .then(()=>{
         app.listen(process.env.PORT || 3000, ()=>{
             console.log("Server is running")
