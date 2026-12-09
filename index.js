@@ -6,14 +6,29 @@ const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose")
 const { authMiddleware } = require("./middleware")
 const { userModel, organizationModel, boardModel, issueModel } = require("./models");
+const z = require("zod")
 
 const app = express();
 app.use(express.json());
 
+const signupSchema = z.object({
+    username: z.string().min(3),
+    password: z.string().min(6)
+})
+
 // CREATE ENDPOINTS- 
 app.post("/signup", async (req, res) => {
-    const username = req.body.username
-    const password = req.body.password
+    const {data, success, error} = signupSchema.safeParse(req.body);
+    if(!success){
+        res.status(403).json({
+            message: "Invalid Inputs",
+            error: JSON.parse(error)
+        })
+        return;
+    }
+
+    const username = data.username
+    const password = data.password
 
     const userExists = await userModel.findOne({
         username
@@ -29,7 +44,7 @@ app.post("/signup", async (req, res) => {
 
     const newUser = await userModel.create({
         username,
-        hashedPassword
+        password: hashedPassword
     })
 
     res.json({
